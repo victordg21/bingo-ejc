@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import confetti from "canvas-confetti";
 import type { Card } from "@/lib/types";
 import { getBrowserSupabase, supabaseConfigured } from "@/lib/supabase/browser";
@@ -44,8 +45,14 @@ function rankPlayerCards(
   return result;
 }
 
-export default function JogarClient({ cards }: { cards: Card[] }) {
-  const [buyer, setBuyer] = useState<AuthBuyer | null>(null);
+type Props = {
+  cards: Card[];
+  /** Fixed player (/natal): skips the access-code login and saved session. */
+  participant?: AuthBuyer;
+};
+
+export default function JogarClient({ cards, participant }: Props) {
+  const [buyer, setBuyer] = useState<AuthBuyer | null>(participant ?? null);
   const [initialCode, setInitialCode] = useState<string | undefined>(undefined);
   const [hydrated, setHydrated] = useState(false);
 
@@ -62,6 +69,10 @@ export default function JogarClient({ cards }: { cards: Card[] }) {
 
   // ---- Hydrate from URL / localStorage ----
   useEffect(() => {
+    if (participant) {
+      setHydrated(true);
+      return;
+    }
     const url = new URL(window.location.href);
     const fromUrl = url.searchParams.get("code")?.toUpperCase() ?? null;
     const fromStorage = window.localStorage.getItem(STORAGE_KEY);
@@ -80,13 +91,14 @@ export default function JogarClient({ cards }: { cards: Card[] }) {
       setBuyer(cached);
     }
     setHydrated(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || participant) return;
     if (buyer) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(buyer));
     else window.localStorage.removeItem(STORAGE_KEY);
-  }, [buyer, hydrated]);
+  }, [buyer, hydrated, participant]);
 
   // ---- Realtime ----
   useEffect(() => {
@@ -293,11 +305,17 @@ export default function JogarClient({ cards }: { cards: Card[] }) {
         {/* Meta strip */}
         <div className="px-4 pt-2.5 pb-1 flex items-center justify-between text-xs">
           <div className="flex items-center gap-2 truncate min-w-0 pr-2">
-            <img
-              src="/neves-logo.png"
-              alt="Movimento Neves"
-              className="w-6 h-6 shrink-0"
-            />
+            {participant ? (
+              <span className="text-xl leading-none shrink-0" aria-hidden>
+                🎄
+              </span>
+            ) : (
+              <img
+                src="/neves-logo.png"
+                alt="Movimento Neves"
+                className="w-6 h-6 shrink-0"
+              />
+            )}
             <div className="truncate">
               <span className="text-slate-500">Olá, </span>
               <span className="font-semibold text-slate-900">{buyer.name}</span>
@@ -389,12 +407,21 @@ export default function JogarClient({ cards }: { cards: Card[] }) {
 
         {/* Logout link */}
         <div className="flex justify-center pt-6 pb-4">
-          <button
-            onClick={handleLogout}
-            className="text-xs text-slate-400 hover:text-slate-600 underline"
-          >
-            Sair / trocar código
-          </button>
+          {participant ? (
+            <Link
+              href="/natal"
+              className="text-sm text-slate-600 hover:text-slate-900 underline p-2"
+            >
+              ← Ver todos os nomes
+            </Link>
+          ) : (
+            <button
+              onClick={handleLogout}
+              className="text-xs text-slate-400 hover:text-slate-600 underline"
+            >
+              Sair / trocar código
+            </button>
+          )}
         </div>
       </main>
 
