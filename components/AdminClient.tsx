@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Card, RankedCard } from "@/lib/types";
-import { getBrowserSupabase, supabaseConfigured } from "@/lib/supabase/browser";
+import { useGameState } from "@/lib/use-game-state";
 import NumberCaller from "./NumberCaller";
 import Ranking from "./Ranking";
 import CardLookup from "./CardLookup";
-import BuyerManager from "./BuyerManager";
 import ResetGameModal from "./ResetGameModal";
 
 const MIN_NUM = 1;
@@ -17,56 +16,8 @@ type Props = {
 };
 
 export default function AdminClient({ cards }: Props) {
-  const [called, setCalled] = useState<number[]>([]);
-  const [connected, setConnected] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const { called, connected, loaded, mutate } = useGameState();
   const [showReset, setShowReset] = useState(false);
-  const [joinBaseUrl, setJoinBaseUrl] = useState("/jogar");
-
-  // Compute the absolute /jogar URL on the client so the QR codes work
-  // whether we're on localhost or the Vercel deploy.
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setJoinBaseUrl(`${window.location.origin}/jogar`);
-    }
-  }, []);
-
-  // Initial fetch + realtime subscription
-  useEffect(() => {
-    const sb = getBrowserSupabase();
-    if (!sb) return;
-    let active = true;
-    sb.from("game_state")
-      .select("called_numbers")
-      .eq("id", 1)
-      .single()
-      .then(({ data }) => {
-        if (!active) return;
-        setCalled(data?.called_numbers ?? []);
-        setLoaded(true);
-      });
-
-    const channel = sb
-      .channel("admin:game_state")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "game_state", filter: "id=eq.1" },
-        (payload) => {
-          const row = payload.new as { called_numbers?: number[] };
-          if (row && Array.isArray(row.called_numbers)) {
-            setCalled(row.called_numbers);
-          }
-        },
-      )
-      .subscribe((status) => {
-        setConnected(status === "SUBSCRIBED");
-      });
-
-    return () => {
-      active = false;
-      sb.removeChannel(channel);
-    };
-  }, []);
 
   const calledSet = useMemo(() => new Set(called), [called]);
 
@@ -89,68 +40,38 @@ export default function AdminClient({ cards }: Props) {
 
   const winners = useMemo(() => ranked.filter((r) => r.remaining === 0), [ranked]);
 
-  // Optimistic mutations: we mutate local state immediately, then call the API.
-  // The realtime subscription will reconcile on success (no-op since states match)
-  // or correct us on failure.
-  const callApi = async (path: string, body?: unknown) => {
-    try {
-      const res = await fetch(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        console.error("API error", path, j);
-      }
-    } catch (e) {
-      console.error("Network error", path, e);
-    }
-  };
-
   const addNumber = (n: number) => {
     if (!Number.isInteger(n) || n < MIN_NUM || n > MAX_NUM || calledSet.has(n)) return;
-    setCalled((prev) => (prev.includes(n) ? prev : [...prev, n]));
-    callApi("/api/admin/game/call", { n });
+    mutate(
+      (prev) => (prev.includes(n) ? prev : [...prev, n]),
+      "/api/admin/game/call",
+      { n },
+    );
   };
 
   const toggleNumber = (n: number) => {
     if (!Number.isInteger(n) || n < MIN_NUM || n > MAX_NUM) return;
-    setCalled((prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]));
-    callApi("/api/admin/game/toggle", { n });
+    mutate(
+      (prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]),
+      "/api/admin/game/toggle",
+      { n },
+    );
   };
 
   const undoLast = () => {
-    setCalled((prev) => (prev.length === 0 ? prev : prev.slice(0, -1)));
-    callApi("/api/admin/game/undo");
+    mutate((prev) => prev.slice(0, -1), "/api/admin/game/undo");
   };
 
   const onResetRequest = () => setShowReset(true);
   const confirmReset = async () => {
-    setCalled([]);
     setShowReset(false);
-    await callApi("/api/admin/game/reset");
+    await mutate(() => [], "/api/admin/game/reset");
   };
 
   const logout = async () => {
     await fetch("/api/admin/logout", { method: "POST" });
     window.location.href = "/admin/login";
   };
-
-  if (!supabaseConfigured()) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-md text-center space-y-3">
-          <h1 className="text-xl font-bold text-red-700">Supabase não configurado</h1>
-          <p className="text-sm text-slate-700">
-            Defina <code>NEXT_PUBLIC_SUPABASE_URL</code> e{" "}
-            <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> no Vercel (ou em{" "}
-            <code>.env.local</code> para desenvolvimento), depois recarregue.
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen">
@@ -171,7 +92,7 @@ export default function AdminClient({ cards }: Props) {
           </div>
           <div className="flex items-center gap-3">
             <span
-              title={connected ? "Realtime conectado" : "Conectando…"}
+              title={connected ? "Conectado" : "Conectando…"}
               className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-full ${
                 connected
                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -233,14 +154,11 @@ export default function AdminClient({ cards }: Props) {
           <CardLookup cards={cards} calledSet={calledSet} />
         </section>
 
-        <section className="lg:col-span-12">
-          <BuyerManager joinBaseUrl={joinBaseUrl} />
-        </section>
       </main>
 
       <footer className="mx-auto max-w-[1600px] px-4 pb-8 text-xs text-slate-400">
         {loaded
-          ? "Estado sincronizado em tempo real via Supabase."
+          ? "Estado sincronizado em tempo real."
           : "Carregando estado do jogo…"}
       </footer>
 

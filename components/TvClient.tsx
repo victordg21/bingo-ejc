@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { getBrowserSupabase, supabaseConfigured } from "@/lib/supabase/browser";
+import { useGameState } from "@/lib/use-game-state";
 import { playTick, unlockAudio } from "@/lib/sounds";
 
 export default function TvClient() {
-  const [called, setCalled] = useState<number[]>([]);
-  const [connected, setConnected] = useState(false);
+  const { called, connected } = useGameState();
   const [muted, setMuted] = useState(true);
   const [pulse, setPulse] = useState(false);
   const [tvUrl, setTvUrl] = useState("/tv");
@@ -17,35 +16,6 @@ export default function TvClient() {
     if (typeof window !== "undefined") {
       setTvUrl(`${window.location.origin}/tv`);
     }
-  }, []);
-
-  useEffect(() => {
-    const sb = getBrowserSupabase();
-    if (!sb) return;
-    let active = true;
-    sb.from("game_state")
-      .select("called_numbers")
-      .eq("id", 1)
-      .single()
-      .then(({ data }) => {
-        if (!active) return;
-        setCalled(data?.called_numbers ?? []);
-      });
-    const channel = sb
-      .channel("tv:game_state")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "game_state", filter: "id=eq.1" },
-        (payload) => {
-          const row = payload.new as { called_numbers?: number[] };
-          if (row && Array.isArray(row.called_numbers)) setCalled(row.called_numbers);
-        },
-      )
-      .subscribe((s) => setConnected(s === "SUBSCRIBED"));
-    return () => {
-      active = false;
-      sb.removeChannel(channel);
-    };
   }, []);
 
   const calledSet = useMemo(() => new Set(called), [called]);
@@ -68,19 +38,6 @@ export default function TvClient() {
   };
 
   const allNumbers = Array.from({ length: 90 }, (_, i) => i + 1);
-
-  if (!supabaseConfigured()) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-black text-white text-center p-8">
-        <div>
-          <h1 className="text-3xl font-bold">Supabase não configurado</h1>
-          <p className="opacity-70 mt-2 text-lg">
-            Configure as variáveis de ambiente para usar o telão.
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col">

@@ -1,9 +1,7 @@
 import { notFound } from "next/navigation";
-import cardsData from "@/data/cards.json";
 import participants from "@/data/natal.json";
 import JogarClient from "@/components/JogarClient";
-import { formatCardCode } from "@/lib/access-code";
-import type { CardsFile } from "@/lib/types";
+import { natalCards } from "@/lib/natal";
 
 type Props = { params: { slug: string } };
 
@@ -25,13 +23,9 @@ export default function NatalParticipantPage({ params }: Props) {
   const p = participants.find((x) => x.slug === params.slug);
   if (!p) notFound();
 
-  // Only the cards in play here, so "Ganhadores" ignores the rest of the deck.
-  const inPlay = new Set(participants.map((x) => formatCardCode(x.card)));
-  const cards = (cardsData as CardsFile).cards.filter((c) => inPlay.has(c.code));
-
   return (
     <JogarClient
-      cards={cards}
+      cards={natalCards()}
       participant={{
         id: p.slug,
         name: p.name,

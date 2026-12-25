@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import confetti from "canvas-confetti";
 import type { Card } from "@/lib/types";
-import { getBrowserSupabase, supabaseConfigured } from "@/lib/supabase/browser";
+import { useGameState } from "@/lib/use-game-state";
 import {
   playOneAwayAlert,
   playWinFanfare,
@@ -56,9 +56,8 @@ export default function JogarClient({ cards, participant }: Props) {
   const [initialCode, setInitialCode] = useState<string | undefined>(undefined);
   const [hydrated, setHydrated] = useState(false);
 
-  const [called, setCalled] = useState<number[]>([]);
+  const { called, connected } = useGameState(buyer !== null);
   const [totalWinners, setTotalWinners] = useState<number>(0);
-  const [connected, setConnected] = useState(false);
 
   const [audioReady, setAudioReady] = useState(false);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
@@ -99,39 +98,6 @@ export default function JogarClient({ cards, participant }: Props) {
     if (buyer) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(buyer));
     else window.localStorage.removeItem(STORAGE_KEY);
   }, [buyer, hydrated, participant]);
-
-  // ---- Realtime ----
-  useEffect(() => {
-    if (!buyer) return;
-    const sb = getBrowserSupabase();
-    if (!sb) return;
-    let active = true;
-    sb.from("game_state")
-      .select("called_numbers")
-      .eq("id", 1)
-      .single()
-      .then(({ data }) => {
-        if (!active) return;
-        setCalled(data?.called_numbers ?? []);
-      });
-
-    const channel = sb
-      .channel("jogar:game_state")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "game_state", filter: "id=eq.1" },
-        (payload) => {
-          const row = payload.new as { called_numbers?: number[] };
-          if (row && Array.isArray(row.called_numbers)) setCalled(row.called_numbers);
-        },
-      )
-      .subscribe((status) => setConnected(status === "SUBSCRIBED"));
-
-    return () => {
-      active = false;
-      sb.removeChannel(channel);
-    };
-  }, [buyer]);
 
   // ---- Wake Lock ----
   useEffect(() => {
@@ -268,19 +234,6 @@ export default function JogarClient({ cards, participant }: Props) {
   if (!hydrated) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-400">…</div>
-    );
-  }
-
-  if (!supabaseConfigured()) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-6 text-center">
-        <div>
-          <h1 className="text-xl font-bold text-red-700">Supabase não configurado</h1>
-          <p className="text-sm text-slate-600 mt-2">
-            O operador da festa ainda não configurou o servidor.
-          </p>
-        </div>
-      </div>
     );
   }
 
