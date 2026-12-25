@@ -3,6 +3,8 @@ import { readGameState } from "@/lib/game-state";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Next caches fetch() by default, which would freeze the game at an old state.
+export const fetchCache = "force-no-store";
 
 export async function GET() {
   try {
