@@ -5,7 +5,7 @@
   {"slug":"arnaldo","name":"Arnaldo","card":226},
   {"slug":"edna","name":"Edna","card":739},
   {"slug":"francisco","name":"Francisco","card":85},
-  {"slug":"paulinha","name":"Paulinha + 2","card":966},
+  {"slug":"paulinha","name":"Paulinha","card":966},
   {"slug":"chico","name":"Chicó","card":425},
   {"slug":"gustavo","name":"Gustavo","card":491},
   {"slug":"mariana","name":"Mariana","card":120},
@@ -16,5 +16,9 @@
   {"slug":"dinda","name":"Dinda","card":752},
   {"slug":"lourdinha","name":"Lourdinha","card":464},
   {"slug":"gabi","name":"Gabi","card":819},
-  {"slug":"jp","name":"Jp","card":945}
+  {"slug":"jp","name":"Jp","card":945},
+  {"slug":"luma","name":"Luma","card":616},
+  {"slug":"breno","name":"Breno","card":790},
+  {"slug":"francisco-2","name":"Francisco 2","card":99},
+  {"slug":"catarina","name":"Catarina","card":276}
 ]
